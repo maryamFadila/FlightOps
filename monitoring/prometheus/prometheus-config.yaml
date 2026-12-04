@@ -1,0 +1,64 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: monitoring
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-config
+  namespace: monitoring
+data:
+  prometheus.yml: |
+    global:
+      scrape_interval: 15s
+      evaluation_interval: 15s
+    rule_files:
+      - /etc/prometheus/alert_rules.yml
+    scrape_configs:
+      - job_name: prometheus
+        static_configs:
+          - targets: ['localhost:9090']
+      - job_name: flightops
+        metrics_path: /metrics
+        static_configs:
+          - targets: ['flightops-metrics-service.default.svc.cluster.local:8000']
+  alert_rules.yml: |
+    groups:
+      - name: flightops-alerts
+        rules:
+          - alert: FlightOpsDown
+            expr: up{job="flightops"} == 0
+            for: 1m
+            labels:
+              severity: critical
+            annotations:
+              summary: "FlightOps service is down"
+          - alert: NoActiveFlights
+            expr: flightops_flights_active == 0
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "No flights fetched in the last cycles"
+          - alert: NoRecordsSaved
+            expr: increase(flightops_records_saved_total[10m]) == 0
+            for: 5m
+            labels:
+              severity: critical
+            annotations:
+              summary: "No records saved to MySQL in 10 minutes"
+          - alert: HighApiErrorRate
+            expr: sum(rate(flightops_api_errors_total[5m])) > 0.1
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "High external API error rate"
+          - alert: SlowIngestionCycle
+            expr: histogram_quantile(0.95, sum(rate(flightops_cycle_duration_seconds_bucket[10m])) by (le)) > 50
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "Ingestion cycle p95 close to the polling interval"
