@@ -1,3 +1,4 @@
+
 pipeline {
     agent any
 
@@ -14,7 +15,7 @@ pipeline {
     }
 
     environment {
-        IMAGE_NAME = 'flightops-ingestion'
+        IMAGE_NAME = 'amrmostafa313/flightops-ingestion'
         PYTHON_IMAGE = 'python:3.11-slim'
     }
 
@@ -58,15 +59,52 @@ pipeline {
                 '''
             }
         }
+
+        stage('Docker Push') {
+            steps {
+                withCredentials([usernamePassword(
+                    credentialsId: 'dockerhub-credentials',
+                    usernameVariable: 'DOCKERHUB_USERNAME',
+                    passwordVariable: 'DOCKERHUB_TOKEN'
+                )]) {
+                    sh '''
+                        set +x
+                        umask 077
+
+                        export DOCKER_CONFIG="$(mktemp -d)"
+
+                        cleanup() {
+                            docker logout >/dev/null 2>&1 || true
+                            rm -rf "$DOCKER_CONFIG"
+                        }
+
+                        trap cleanup EXIT
+
+                        printf '%s' "$DOCKERHUB_TOKEN" |
+                            docker login \
+                                --username "$DOCKERHUB_USERNAME" \
+                                --password-stdin
+
+                        docker push "${IMAGE_NAME}:${IMAGE_TAG}"
+
+                        docker tag \
+                            "${IMAGE_NAME}:${IMAGE_TAG}" \
+                            "${IMAGE_NAME}:latest"
+
+                        docker push "${IMAGE_NAME}:latest"
+                    '''
+                }
+            }
+        }
     }
 
     post {
         success {
-            echo "CI succeeded. Image: ${env.IMAGE_NAME}:${env.IMAGE_TAG}"
+            echo "CI/CD succeeded. Image: ${env.IMAGE_NAME}:${env.IMAGE_TAG}"
         }
 
         failure {
-            echo 'CI failed. Review the stage logs.'
+            echo 'CI/CD failed. Review the stage logs.'
         }
 
         always {
@@ -74,3 +112,4 @@ pipeline {
         }
     }
 }
+
