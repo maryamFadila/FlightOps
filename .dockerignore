@@ -13,5 +13,7 @@ __pycache__/
 htmlcov/
 tests/
 requirements-dev.txt
-
 pyproject.toml
+Jenkinsfile
+k8s/
+monitoring/
