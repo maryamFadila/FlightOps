@@ -57,8 +57,6 @@ def handle_shutdown_signal(signum, frame):
     print(f"\n[WARN] Received termination signal ({signum}). Initiating graceful shutdown...")
     shutdown_requested = True
 
-signal.signal(signal.SIGTERM, handle_shutdown_signal)
-signal.signal(signal.SIGINT, handle_shutdown_signal)
 
 
 # -------------------------------------------------------------------
@@ -301,6 +299,9 @@ def run_once(conn, bbox, limit=None):
 # -------------------------------------------------------------------
 
 def main():
+    signal.signal(signal.SIGTERM, handle_shutdown_signal)
+    signal.signal(signal.SIGINT, handle_shutdown_signal)
+
     parser = argparse.ArgumentParser(description="FlightOps Data Ingestion Service")
     parser.add_argument("--once", action="store_true", help="Run a single ingestion cycle and exit")
     parser.add_argument("--interval", type=int, default=DEFAULT_INTERVAL, help="Polling interval in seconds (default: 60)")

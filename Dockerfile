@@ -12,11 +12,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY . .
+COPY main.py .
 
 RUN useradd -m -u 1000 flightops_user && \
     chown -R flightops_user:flightops_user /app
 
 USER flightops_user
+
+EXPOSE 8000
 
 CMD ["python", "main.py"]
