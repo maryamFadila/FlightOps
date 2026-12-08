@@ -1,0 +1,6 @@
+---
+- import_playbook: playbooks/setup.yml
+
+- import_playbook: playbooks/connect.yml
+
+- import_playbook: playbooks/deploy.yml

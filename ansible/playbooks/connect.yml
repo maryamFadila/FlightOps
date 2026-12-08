@@ -1,0 +1,22 @@
+---
+- name: Connect FlightOps to AWS EKS
+  hosts: control
+  connection: local
+  gather_facts: false
+
+  tasks:
+    - name: Configure kubectl for EKS
+      ansible.builtin.command:
+        argv:
+          - aws
+          - eks
+          - update-kubeconfig
+          - --region
+          - "{{ aws_region }}"
+          - --name
+          - "{{ eks_cluster_name }}"
+      changed_when: true
+
+    - name: Verify EKS connection
+      ansible.builtin.command: kubectl get nodes
+      changed_when: false

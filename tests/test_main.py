@@ -10,44 +10,49 @@ def make_response(payload):
 
 
 def test_fetch_flights_maps_fields_and_skips_missing_position(monkeypatch):
-    valid_state = [
-        "abc123", "FDX123", "United States",
-        1700000000, 1700000000, 31.5, 30.2,
-        10000.0, False, 230.0, 90.0, 0.0,
-        None, 10000.0, None, False, 0
-    ]
-
-    invalid_state = [
-        "def456", "NOCOORD", "France",
-        1700000000, 1700000000, None, 48.0,
-        10000.0, False, 230.0, 90.0, 0.0,
-        None, 10000.0, None, False, 0
+    aircraft = [
+        {
+            "hex": "abc123",
+            "flight": " FDX123 ",
+            "lat": 30.2,
+            "lon": 31.5,
+            "alt_baro": 10000,
+            "gs": 230,
+            "track": 90,
+        },
+        {
+            "hex": "def456",
+            "flight": "NOCOORD",
+            "lat": None,
+            "lon": 48.0,
+        },
     ]
 
     monkeypatch.setattr(
         app.requests,
         "get",
-        lambda *args, **kwargs: make_response({
-            "time": 1700000000,
-            "states": [valid_state, invalid_state],
-        }),
+        lambda *args, **kwargs: make_response({"ac": aircraft}),
     )
+    monkeypatch.setattr(app.time, "time", lambda: 1700000000)
 
-    flights = app.fetch_flights({"lamin": 20, "lamax": 35})
+    flights = app.fetch_flights()
 
     assert len(flights) == 1
     assert flights[0]["icao24"] == "abc123"
     assert flights[0]["callsign"] == "FDX123"
     assert flights[0]["latitude"] == 30.2
     assert flights[0]["longitude"] == 31.5
+    assert flights[0]["altitude"] == 3048
+    assert abs(flights[0]["velocity"] - 118.32212) < 0.001
+    assert flights[0]["heading"] == 90
     assert flights[0]["fetched_at"] == 1700000000
 
 
-def test_fetch_flights_handles_empty_states(monkeypatch):
+def test_fetch_flights_handles_empty_response(monkeypatch):
     monkeypatch.setattr(
         app.requests,
         "get",
-        lambda *args, **kwargs: make_response({"states": None}),
+        lambda *args, **kwargs: make_response({"ac": None}),
     )
 
     assert app.fetch_flights() == []

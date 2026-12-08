@@ -1,0 +1,27 @@
+---
+- name: Prepare FlightOps Ansible Control Node
+  hosts: control
+  connection: local
+  gather_facts: yes
+
+  tasks:
+    - name: Verify AWS CLI
+      ansible.builtin.command: aws --version
+      changed_when: false
+
+    - name: Verify kubectl
+      ansible.builtin.command: kubectl version --client
+      changed_when: false
+
+    - name: Verify Terraform
+      ansible.builtin.command: terraform version
+      changed_when: false
+
+    - name: Verify Kubernetes Python Client
+      ansible.builtin.command:
+        cmd: python3 -c "import kubernetes, yaml; print('Kubernetes and PyYAML are ready')"
+      changed_when: false
+
+    - name: Display readiness message
+      ansible.builtin.debug:
+        msg: "FlightOps control node prerequisites are ready."

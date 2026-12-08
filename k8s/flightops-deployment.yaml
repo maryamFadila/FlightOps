@@ -1,13 +1,14 @@
-
 apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: flightops-sa
+  namespace: flightops
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
   name: flightops-readonly-role
+  namespace: flightops
 rules:
   - apiGroups: [""]
     resources: ["pods", "services", "configmaps"]
@@ -17,10 +18,11 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
   name: flightops-rolebinding
+  namespace: flightops
 subjects:
   - kind: ServiceAccount
     name: flightops-sa
-    namespace: default
+    namespace: flightops
 roleRef:
   kind: Role
   name: flightops-readonly-role
@@ -30,6 +32,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: flightops-ingestion
+  namespace: flightops
   labels:
     app: flightops-ingestion
 spec:
@@ -43,14 +46,10 @@ spec:
         app: flightops-ingestion
     spec:
       serviceAccountName: flightops-sa
-      dnsConfig:
-        nameservers:
-          - 8.8.8.8
-          - 1.1.1.1
       containers:
         - name: ingestion
-          image: amrmostafa313/flightops-ingestion:latest
-          imagePullPolicy: Always
+          image: 611987430291.dkr.ecr.eu-north-1.amazonaws.com/flightops-ingestion:197bd5be5a731a00cb047c8e5e88de60b1e1f42f
+          imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8000
               name: metrics
@@ -71,6 +70,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: flightops-metrics-service
+  namespace: flightops
   labels:
     app: flightops-ingestion
 spec:
@@ -82,4 +82,3 @@ spec:
       port: 8000
       targetPort: 8000
   type: ClusterIP
-

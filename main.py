@@ -2,7 +2,7 @@
 """
 FlightOps - Cloud-Native Data Ingestion Service (MySQL Version)
 ==============================================================
-Fetches real-time flight states from the OpenSky Network API, correlates them
+Fetches real-time flight states from the adsb.lol API, correlates them
 with high-altitude atmospheric weather (250hPa flight level) from Open-Meteo,
 and stores the merged telemetry into a MySQL database.
 """
@@ -22,7 +22,10 @@ from prometheus_client import start_http_server, Counter, Gauge, Histogram
 # Configuration (Environment Variables for Docker/Kubernetes)
 # -------------------------------------------------------------------
 
-OPENSKY_URL = os.getenv("OPENSKY_API_URL", "https://opensky-network.org/api/states/all")
+ADSBLOL_URL = os.getenv("ADSBLOL_API_URL", "https://api.adsb.lol/v2")
+ADSB_LAT = float(os.getenv("ADSB_LAT", "30.9"))
+ADSB_LON = float(os.getenv("ADSB_LON", "31.0"))
+ADSB_DIST = int(os.getenv("ADSB_DIST", "250"))
 WEATHER_URL = os.getenv("OPENMETEO_API_URL", "https://api.open-meteo.com/v1/forecast")
 
 DB_HOST = os.getenv("DB_HOST", "localhost")
@@ -34,12 +37,6 @@ DB_NAME = os.getenv("DB_NAME", "flightops")
 DEFAULT_INTERVAL = int(os.getenv("FETCH_INTERVAL_SECONDS", "60"))
 METRICS_PORT = int(os.getenv("METRICS_PORT", "8000"))
 
-DEFAULT_BBOX = {
-    "lamin": float(os.getenv("BBOX_LAMIN", "20.0")),
-    "lamax": float(os.getenv("BBOX_LAMAX", "35.0")),
-    "lomin": float(os.getenv("BBOX_LOMIN", "20.0")),
-    "lomax": float(os.getenv("BBOX_LOMAX", "40.0")),
-}
 
 # -------------------------------------------------------------------
 # Prometheus Metrics & Graceful Shutdown Setup
@@ -57,6 +54,8 @@ def handle_shutdown_signal(signum, frame):
     print(f"\n[WARN] Received termination signal ({signum}). Initiating graceful shutdown...")
     shutdown_requested = True
 
+signal.signal(signal.SIGTERM, handle_shutdown_signal)
+signal.signal(signal.SIGINT, handle_shutdown_signal)
 
 
 # -------------------------------------------------------------------
@@ -64,46 +63,53 @@ def handle_shutdown_signal(signum, frame):
 # -------------------------------------------------------------------
 
 def fetch_flights(bbox=None):
-    params = bbox if bbox else {}
+    url = f"{ADSBLOL_URL}/lat/{ADSB_LAT}/lon/{ADSB_LON}/dist/{ADSB_DIST}"
+
     try:
-        response = requests.get(OPENSKY_URL, params=params, timeout=15)
+        response = requests.get(url, timeout=20)
         response.raise_for_status()
         data = response.json()
     except requests.RequestException as e:
-        API_ERRORS.labels(source="opensky").inc()
+        API_ERRORS.labels(source="adsb_lol").inc()
         raise e
 
-    raw_states = data.get("states") or []
-    fetched_at = data.get("time") or int(time.time())
+    raw_aircraft = data.get("ac") or []
+    fetched_at = int(time.time())
 
     flights = []
-    for s in raw_states:
-        icao24 = s[0]
-        callsign = (s[1] or "").strip()
-        origin_country = s[2]
-        longitude = s[5]
-        latitude = s[6]
-        altitude = s[7]
-        velocity = s[9]
-        heading = s[10]
+    for aircraft in raw_aircraft:
+        latitude = aircraft.get("lat")
+        longitude = aircraft.get("lon")
 
         if latitude is None or longitude is None:
             continue
 
+        altitude = aircraft.get("alt_baro")
+        if not isinstance(altitude, (int, float)):
+            altitude = aircraft.get("alt_geom")
+
+        if not isinstance(altitude, (int, float)):
+            altitude = None
+        else:
+            altitude = altitude * 0.3048
+
+        velocity = aircraft.get("gs")
+        if isinstance(velocity, (int, float)):
+            velocity = velocity * 0.514444
+
         flights.append({
-            "icao24": icao24,
-            "callsign": callsign,
-            "origin_country": origin_country,
+            "icao24": aircraft.get("hex", ""),
+            "callsign": (aircraft.get("flight") or "").strip(),
+            "origin_country": "Unknown",
             "latitude": latitude,
             "longitude": longitude,
             "altitude": altitude,
             "velocity": velocity,
-            "heading": heading,
+            "heading": aircraft.get("track"),
             "fetched_at": fetched_at,
         })
 
     return flights
-
 
 # -------------------------------------------------------------------
 # 2) Open-Meteo High-Altitude Weather Ingestion (250hPa Flight Level)
@@ -243,7 +249,7 @@ def save_records(conn, records):
 def run_once(conn, bbox, limit=None):
     now_str = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
     print(f"[{now_str}] Fetching live flight telemetry...")
-    
+
     try:
         flights = fetch_flights(bbox)
     except Exception as e:
@@ -299,18 +305,14 @@ def run_once(conn, bbox, limit=None):
 # -------------------------------------------------------------------
 
 def main():
-    signal.signal(signal.SIGTERM, handle_shutdown_signal)
-    signal.signal(signal.SIGINT, handle_shutdown_signal)
-
     parser = argparse.ArgumentParser(description="FlightOps Data Ingestion Service")
     parser.add_argument("--once", action="store_true", help="Run a single ingestion cycle and exit")
     parser.add_argument("--interval", type=int, default=DEFAULT_INTERVAL, help="Polling interval in seconds (default: 60)")
     parser.add_argument("--limit", type=int, default=None, help="Maximum number of flights to process per cycle")
-    parser.add_argument("--world", action="store_true", help="Fetch global flights instead of the default bounding box")
     args = parser.parse_args()
 
-    bbox = None if args.world else DEFAULT_BBOX
-    
+    bbox = None  # adsb.lol uses a center point and radius, configured through environment variables.
+
     print(f"[INFO] Connecting to MySQL at {DB_HOST}:{DB_PORT}...")
     conn = get_db_connection()
 

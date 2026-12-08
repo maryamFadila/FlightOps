@@ -1,0 +1,5 @@
+---
+aws_region: eu-north-1
+eks_cluster_name: flightops-eks
+app_namespace: flightops
+manifest_dir: "{{ playbook_dir }}/../../k8s"
