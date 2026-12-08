@@ -11,7 +11,7 @@ pipeline {
     }
 
     triggers {
-        pollSCM('H/1 * * * *')
+        pollSCM('*/5 * * * *')
     }
 
     environment {
