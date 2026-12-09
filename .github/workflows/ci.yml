@@ -89,6 +89,21 @@ jobs:
           docker build \
             -t "$REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG" .
 
+      - name: Inspect Python packages in image
+        env:
+          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          docker run --rm "$REGISTRY/flightops-ingestion:$IMAGE_TAG" sh -c '
+            python -m pip list
+            echo "===== JARACO ====="
+            python -m pip show jaraco.context || true
+            echo "===== WHEEL ====="
+            python -m pip show wheel || true
+            echo "===== SETUPTOOLS ====="
+            python -m pip show setuptools || true
+          '
+
       - name: Scan image with Trivy
         uses: aquasecurity/trivy-action@v0.36.0
         with:
